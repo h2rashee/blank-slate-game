@@ -60,12 +60,17 @@
   .banner.win { background:var(--acc); color:#222; font-size:22px; text-align:center; }
   .banner.tie { background:var(--bg); border:1px solid var(--acc); color:var(--acc); }
   .x { padding:4px 8px; font-size:12px; }
+  .talk { background:var(--bg); border-left:4px solid var(--acc); border-radius:8px; padding:12px 14px; margin-bottom:10px; line-height:1.5; }
   .banner.win button { display:block; margin:12px auto 0; font-size:16px; }
 </style>
 </head>
 <body>
 <div class="layout">
 <section class="clue">
+  <div class="row">
+    <button data-mode="starter">Starter</button>
+    <button data-mode="regular">Regular</button>
+  </div>
   <div class="label">Fill in the blank</div>
   <div class="phrase" id="phrase"></div>
   <button class="primary" id="nextClue">Next word</button>
@@ -80,6 +85,7 @@
   <div class="card">
     <h2>Standings</h2>
     <div id="banner"></div>
+    <div id="commentary"></div>
     <div id="standings"></div>
   </div>
 
@@ -189,6 +195,51 @@ async function copyResults(button) {
   }
 }
 
+// One line about the last round's matches and one about the leaderboard.
+// Picks by round number so the wording stays put when the page re-renders.
+function commentary() {
+  const n = state.rounds.length;
+  if (!n || !state.players.length) return [];
+  const last = state.rounds[n - 1];
+  const pick = list => list[n % list.length];
+  const names = list => list.map(p => p.name).join(' & ');
+  const scored = v => state.players.filter(p => (last[p.id] || 0) === v);
+  const threesNow = scored(3), ones = scored(1), zeros = scored(0);
+  const on = last._clue ? ` on "${last._clue}"` : '';
+
+  let round;
+  if (zeros.length === state.players.length) round = pick([
+    `Not a single match${on}. Were you all playing the same game?`,
+    `Total silence${on}. Great minds think... differently, apparently.`,
+    `Zero matches${on}. The word bank wins this one.`]);
+  else if (ones.length === state.players.length) round = pick([
+    `Everyone piled into a match${on}. Bold. Original. Not at all.`,
+    `A full group-think${on}. One point each for the hive mind.`]);
+  else if (threesNow.length) round = pick([
+    `${names(threesNow)} shared a brain cell${on} and got 3 points for it.`,
+    `Telepathy alert${on}: ${names(threesNow)} hit the sweet spot.`,
+    `${names(threesNow)} found the perfect match${on}. Suspicious.`]);
+  else round = pick([
+    `${names(ones)} went with the crowd${on}. Safe, but it pays.`,
+    `Popular answers only${on}: ${names(ones)} take a point.`]);
+  if (threesNow.length && zeros.length) round += ` Thoughts and prayers for ${names(zeros)}.`;
+
+  const sums = (upTo) => state.players.map(p => ({ p, t: state.rounds.slice(0, upTo).reduce((a, r) => a + (r[p.id] || 0), 0) }));
+  const leadersAt = upTo => { const t = sums(upTo), max = Math.max(...t.map(x => x.t)); return { max, who: t.filter(x => x.t === max).map(x => x.p) }; };
+  const now = leadersAt(n), before = leadersAt(n - 1);
+  let board = '';
+  if (now.max > 0 && state.players.length > 1) {
+    const newLead = now.who.length === 1 && (before.who.length !== 1 || before.who[0].id !== now.who[0].id);
+    const gap = now.max - Math.max(0, ...sums(n).filter(x => !now.who.includes(x.p)).map(x => x.t));
+    if (now.who.length > 1) board = `${names(now.who)} are tied on ${now.max}. Somebody blink.`;
+    else if (newLead) board = `New leader: ${now.who[0].name} takes the top spot with ${now.max}.`;
+    else if (TARGET - now.max <= 3 && now.max < TARGET) board = `${now.who[0].name} needs just ${TARGET - now.max} more. Stop matching them!`;
+    else if (gap >= 6) board = `${now.who[0].name} is ${gap} points clear. Is anyone going to do something?`;
+    else board = `${now.who[0].name} still leads by ${gap}. It's anyone's game.`;
+  }
+  return [round, board].filter(Boolean);
+}
+
 function render() {
   $('roundLabel').textContent = state.rounds.length
     ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played · first to ${TARGET} wins`
@@ -201,6 +252,9 @@ function render() {
     : result
       ? `<div class="banner tie">Tied at ${result.score} between ${result.names.map(esc).join(' & ')}. Play on until someone leads.</div>`
       : '';
+
+  const talk = over ? [] : commentary();
+  $('commentary').innerHTML = talk.length ? `<div class="talk">🎙️ ${talk.map(esc).join('<br>')}</div>` : '';
 
   const last = state.rounds[state.rounds.length - 1];
   const score = id => total(id) * 1000 + threes(id);
@@ -255,7 +309,10 @@ $('addForm').addEventListener('submit', e => {
 
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.id === 'copyResults') {
+  if (t.dataset.mode) {
+    state.mode = t.dataset.mode;
+    save();
+  } else if (t.id === 'copyResults') {
     copyResults(t);
   } else if (t.dataset.remove) {
     const p = state.players.find(p => p.id === t.dataset.remove);
@@ -278,6 +335,11 @@ document.addEventListener('click', e => {
 $('saveRound').onclick = () => {
   const r = {};
   state.players.forEach(p => r[p.id] = state.current[p.id] ?? 0);
+  const { clues, clue } = mode();
+  if (state[clue] != null) {
+    const [word, pos] = clues[state[clue]];
+    r._clue = pos === 'after' ? `${word} ___` : `___ ${word}`;
+  }
   state.rounds.push(r);
   state.current = {};
   justSaved = true;
@@ -290,8 +352,8 @@ $('undoRound').onclick = () => {
 $('newGame').onclick = () => {
   if (!confirm('Start a new game? Scores reset.')) return;
   const keep = confirm('Keep the same players?');
-  const { seen, recent, clue } = state;
-  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue };
+  const { seen, recent, clue, mode, seenRegular, clueRegular } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular };
   save();
 };
 
@@ -356,30 +418,100 @@ const CLUES = [
   ['Home','before'],['School','before'],['Class','before'],['Door','before'],['Apple','before'],['Butter','before'],
 ];
 
+// Regular mode: third-party compilation from calculatorwise.com, not an official list.
+const REGULAR_CLUES = [
+  ['Cream','after'], ['Water','after'], ['Golden','after'], ['Life','after'], ['For','after'], ['Milk','after'],
+  ['Jungle','after'], ['Second','after'], ['Birthday','after'], ['Jump','after'], ['Spot','after'], ['Face','after'],
+  ['Pit','after'], ['Tree','after'], ['Front','after'], ['Super','after'], ['Fat','after'], ['Bed','after'],
+  ['Small','after'], ['South','after'], ['Hold','after'], ['Top','after'], ['Flash','after'], ['Sand','after'],
+  ['Real','after'], ['Mouth','after'], ['Night','after'], ['Open','after'], ['Lip','after'], ['Mixed','after'],
+  ['Pot','after'], ['Picnic','after'], ['Pillow','after'], ['Cold','after'], ['Cash','after'], ['North','after'],
+  ['Baked','after'], ['Mini','after'], ['Tough','after'], ['Sitting','after'], ['High','after'], ['Foot','after'],
+  ['Door','after'], ['Jelly','after'], ['Jack','after'], ['Name','after'], ['Long','after'], ['Body','after'],
+  ['Fresh','after'], ['Stiff','after'], ['Pay','after'], ['Banana','after'], ['Chocolate','after'], ['Draw','after'],
+  ['Off','after'], ['Mother','after'], ['Coffee','after'], ['Parking','after'], ['Mid','after'], ['Third','after'],
+  ['Rice','after'], ['Pop','after'], ['Gas','after'], ['Business','after'], ['Hang','after'], ['Book','after'],
+  ['Shopping','after'], ['Apple','after'], ['Hard','after'], ['Guest','after'], ['Bowling','after'], ['Get','after'],
+  ['Dead','after'], ['Team','after'], ['String','after'], ['Base','after'], ['World','after'], ['Play','after'],
+  ['Pretty','after'], ['Fine','after'], ['Check','after'], ['Mass','after'], ['Court','after'], ['Best','after'],
+  ['American','after'], ['Nice','after'], ['Monkey','after'], ['False','after'], ['Cheap','after'], ['Tooth','after'],
+  ['Soft','after'], ['Heart','after'], ['Party','after'], ['Soul','after'], ['Holy','after'], ['Chop','after'],
+  ['Penny','after'], ['Bottom','after'], ['Evening','after'], ['Left','after'], ['Car','after'], ['Gift','after'],
+  ['Day','after'], ['Strip','after'], ['No','after'], ['Country','after'], ['Silver','after'], ['Summer','after'],
+  ['Jet','after'], ['Prime','after'], ['Half','after'], ['Paper','after'], ['Better','after'], ['Sound','after'],
+  ['Round','after'], ['Fried','after'], ['Belly','after'], ['Great','after'], ['Truck','after'], ['Chain','after'],
+  ['Brass','after'], ['Back','after'], ['Tropical','after'], ['Chicken','after'], ['Health','after'], ['Snow','after'],
+  ['Hyper','after'], ['Happy','after'], ['Guess','after'], ['Red','after'], ['Tight','after'], ['Jail','after'],
+  ['Christmas','after'], ['Hand','after'], ['Rock','after'], ['Center','after'], ['Rubber','after'], ['Moving','after'],
+  ['Over','after'], ['Pepper','after'], ['Cherry','after'], ['Salt','after'], ['Go','after'], ['Pocket','after'],
+  ['Master','after'], ['Right','after'], ['Oh','after'], ['Full','after'], ['Grand','after'], ['Mountain','after'],
+  ['Even','after'], ['Crab','after'], ['Heavy','after'], ['Grape','after'], ['Key','after'], ['Deep','after'],
+  ['Sweat','after'], ['Roller','after'], ['Big','after'], ['Lunch','after'], ['Candy','after'], ['Never','after'],
+  ['Head','after'], ['Sea','after'], ['Short','after'], ['Meat','after'], ['Shower','before'], ['Water','before'],
+  ['Story','before'], ['Date','before'], ['Order','before'], ['Stool','before'], ['Mate','before'], ['Bone','before'],
+  ['Bite','before'], ['Spot','before'], ['Belly','before'], ['Job','before'], ['Bar','before'], ['Luck','before'],
+  ['Weight','before'], ['Cow','before'], ['Gear','before'], ['Guy','before'], ['Duty','before'], ['Market','before'],
+  ['Drop','before'], ['Well','before'], ['Clock','before'], ['Shrine','before'], ['Bag','before'], ['Bread','before'],
+  ['Glove','before'], ['Shop','before'], ['Frame','before'], ['Floor','before'], ['Food','before'], ['Basket','before'],
+  ['Name','before'], ['Face','before'], ['Field','before'], ['Grown','before'], ['Pole','before'], ['Gun','before'],
+  ['Driver','before'], ['Blue','before'], ['Ache','before'], ['Dog','before'], ['Green','before'], ['Walk','before'],
+  ['Service','before'], ['Key','before'], ['Office','before'], ['Pot','before'], ['Tank','before'], ['Keeper','before'],
+  ['Burn','before'], ['Cream','before'], ['Brush','before'], ['Duck','before'], ['Boat','before'], ['Fry','before'],
+  ['Court','before'], ['Station','before'], ['Feet','before'], ['Coat','before'], ['Rest','before'], ['Bug','before'],
+  ['Shot','before'], ['Dollar','before'], ['Child','before'], ['Board','before'], ['Course','before'], ['Club','before'],
+  ['Berry','before'], ['Bowl','before'], ['Bird','before'], ['Potato','before'], ['Dance','before'], ['Hour','before'],
+  ['Land','before'], ['Chance','before'], ['Guess','before'], ['Finger','before'], ['Load','before'], ['Corn','before'],
+  ['Paper','before'], ['Fire','before'], ['Cycle','before'], ['Fee','before'], ['Oil','before'], ['Ticket','before'],
+  ['Salad','before'], ['Guard','before'], ['Drive','before'], ['Bee','before'], ['Star','before'], ['Stop','before'],
+  ['Mouth','before'], ['Cup','before'], ['Life','before'], ['Pit','before'], ['Storm','before'], ['Room','before'],
+  ['Down','before'], ['Hand','before'], ['Blanket','before'], ['Bed','before'], ['Meat','before'], ['Bear','before'],
+  ['Free','before'], ['Juice','before'], ['Cake','before'], ['Limit','before'], ['Wash','before'], ['Business','before'],
+  ['Sauce','before'], ['Hole','before'], ['Power','before'], ['Pen','before'], ['Pick','before'], ['Body','before'],
+  ['Ring','before'], ['Aid','before'], ['Glass','before'], ['Town','before'], ['Horse','before'], ['Door','before'],
+  ['Pad','before'], ['Doll','before'], ['Class','before'], ['Fish','before'], ['Light','before'], ['Band','before'],
+  ['Fly','before'], ['Beer','before'], ['Skate','before'], ['Break','before'], ['Seat','before'], ['Paint','before'],
+  ['Bean','before'], ['Egg','before'], ['Table','before'], ['Jam','before'], ['Suit','before'], ['Hard','before'],
+  ['Drum','before'], ['Mark','before'], ['Ball','before'], ['Night','before'], ['Friend','before'], ['Flakes','before'],
+  ['Less','before'], ['Block','before'], ['Chip','before'], ['Tennis','before'], ['Chocolate','before'], ['Fair','before'],
+  ['Book','before'], ['Cut','before'], ['Time','before'], ['Good','before'], ['Done','before'], ['Control','before'],
+  ['Pie','before'], ['Party','before'], ['Word','before'], ['Language','before'], ['Powder','before'], ['Front','before'],
+  ['Flow','before'], ['Fight','before'], ['Flight','before'], ['Print','before'], ['Ever','before'],
+];
+
+// Each mode remembers its own current clue and which prompts it has already shown.
+const MODES = {
+  starter: { clues: CLUES, clue: 'clue', seen: 'seen' },
+  regular: { clues: REGULAR_CLUES, clue: 'clueRegular', seen: 'seenRegular' },
+};
+const mode = () => MODES[state.mode] || MODES.starter;
+
 const WORD_COOLDOWN = 12;
 
 function nextClue() {
-  state.seen = state.seen || [];
+  const { clues, clue, seen } = mode();
+  state[seen] = state[seen] || [];
   state.recent = state.recent || [];
-  if (state.seen.length >= CLUES.length) state.seen = [];
+  if (state[seen].length >= clues.length) state[seen] = [];
 
-  const unseen = CLUES.map((_, i) => i).filter(i => !state.seen.includes(i));
-  const fresh = unseen.filter(i => !state.recent.includes(CLUES[i][0]));
+  const unseen = clues.map((_, i) => i).filter(i => !state[seen].includes(i));
+  const fresh = unseen.filter(i => !state.recent.includes(clues[i][0]));
   const last = state.recent[state.recent.length - 1];
-  const pool = fresh.length ? fresh : unseen.filter(i => CLUES[i][0] !== last);
+  const pool = fresh.length ? fresh : unseen.filter(i => clues[i][0] !== last);
   const choices = pool.length ? pool : unseen;
 
   const i = choices[Math.floor(Math.random() * choices.length)];
-  state.seen.push(i);
-  state.recent = [...state.recent, CLUES[i][0]].slice(-WORD_COOLDOWN);
-  state.clue = i;
+  state[seen].push(i);
+  state.recent = [...state.recent, clues[i][0]].slice(-WORD_COOLDOWN);
+  state[clue] = i;
   save();
 }
 
 function renderClue() {
   const el = $('phrase');
-  if (state.clue == null) { el.innerHTML = '<span class="word">Press Next word</span>'; return; }
-  const [word, pos] = CLUES[state.clue];
+  const { clues, clue } = mode();
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('primary', MODES[b.dataset.mode] === mode()));
+  if (state[clue] == null) { el.innerHTML = '<span class="word">Press Next word</span>'; return; }
+  const [word, pos] = clues[state[clue]];
   const w = `<span class="word">${word}</span>`, b = '<span class="blank"></span>';
   el.innerHTML = pos === 'after' ? w + b : b + w;
 }
