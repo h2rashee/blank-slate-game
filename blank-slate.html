@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blank Slate Scoreboard</title>
+<style>
+  :root { --bg:#1b1f2a; --card:#262c3b; --ink:#f4f1e8; --mute:#9aa3b8; --acc:#ffd23f; --good:#4cc38a; --line:#3a4256; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  h1 { margin:0 0 4px; font-size:28px; } h1 span { color:var(--acc); }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); margin:0 0 12px; }
+  body { padding:0; }
+  .layout { display:grid; grid-template-columns:1fr 1fr; min-height:100vh; }
+  .clue { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:36px; padding:32px; background:#12151d; border-right:1px solid var(--line); text-align:center; }
+  .clue .label { color:var(--mute); text-transform:uppercase; letter-spacing:.12em; font-size:14px; }
+  .clue .phrase { font-size:clamp(40px, 6vw, 96px); font-weight:800; line-height:1.1; display:flex; align-items:baseline; justify-content:center; gap:.25em; flex-wrap:wrap; }
+  .clue .word { color:var(--acc); }
+  .clue .blank { display:inline-block; min-width:2.6em; border-bottom:.09em solid var(--ink); height:1em; }
+  .clue button { font-size:18px; padding:14px 28px; }
+  .clue .hint { color:var(--mute); font-size:13px; }
+  .wrap { width:100%; max-width:900px; margin:0 auto; display:grid; gap:16px; padding:20px; align-content:start; }
+  @media (max-width: 800px) { .layout { grid-template-columns:1fr; } .clue { position:static; height:auto; min-height:50vh; border-right:0; } }
+  .card { background:var(--card); border-radius:14px; padding:18px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  input[type=text] { background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:10px 12px; border-radius:8px; font-size:16px; flex:1; min-width:140px; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:10px 14px; border-radius:8px; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#222; border-color:var(--acc); font-weight:700; }
+  button.danger:hover { border-color:#ff6b6b; color:#ff6b6b; }
+  .rank { display:flex; align-items:center; gap:14px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .rank:last-child { border-bottom:0; }
+  .pos { width:30px; color:var(--mute); font-size:20px; }
+  .name { flex:1; font-size:22px; font-weight:600; }
+  .total { font-size:34px; font-weight:800; color:var(--acc); min-width:60px; text-align:right; }
+  .first .name { color:var(--acc); }
+  .pts { display:flex; gap:6px; }
+  .pts button { width:48px; padding:10px 0; font-weight:700; }
+  .pts button.on { background:var(--good); color:#102; border-color:var(--good); }
+  table { border-collapse:collapse; width:100%; }
+  th, td { padding:8px; text-align:center; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; color:var(--mute); }
+  td.cell { cursor:pointer; user-select:none; } td.cell:hover { background:var(--bg); }
+  .empty { color:var(--mute); }
+  .threes { color:var(--mute); font-size:13px; font-weight:500; margin-left:6px; }
+  .gain { background:var(--good); color:#102; font-weight:800; padding:4px 10px; border-radius:999px; font-size:18px; }
+  .move { font-weight:800; font-size:16px; }
+  .move.up { color:var(--good); } .move.down { color:#ff6b6b; }
+  .rank.flash { animation:flash 1.6s ease-out; }
+  @keyframes flash { 0% { background:rgba(255,210,63,.35); } 100% { background:transparent; } }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 16px; margin:8px 0 14px; font-size:14px; }
+  .lg { display:inline-flex; align-items:center; gap:6px; } .lg i, .formrow > i { width:12px; height:12px; border-radius:50%; display:inline-block; }
+  .muted { color:var(--mute); }
+  .formrow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--line); }
+  .formrow b { font-size:18px; }
+  .badge { padding:3px 10px; border-radius:999px; font-size:13px; font-weight:700; background:var(--bg); }
+  .badge.hot { color:#ff9f43; } .badge.cold { color:#5aa9ff; }
+  .steam { flex-basis:100%; color:#ff9f9f; font-size:14px; padding-left:22px; }
+  .banner { padding:14px 16px; border-radius:10px; margin-bottom:10px; font-weight:700; }
+  .banner.win { background:var(--acc); color:#222; font-size:22px; text-align:center; }
+  .banner.tie { background:var(--bg); border:1px solid var(--acc); color:var(--acc); }
+  .x { padding:4px 8px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="layout">
+<section class="clue">
+  <div class="label">Fill in the blank</div>
+  <div class="phrase" id="phrase"></div>
+  <button class="primary" id="nextClue">Next word</button>
+  <div class="hint">Space or → for the next word</div>
+</section>
+<div class="wrap">
+  <div>
+    <h1>Blank <span>Slate</span> Scoreboard</h1>
+    <div class="empty" id="roundLabel"></div>
+  </div>
+
+  <div class="card">
+    <h2>Standings</h2>
+    <div id="banner"></div>
+    <div id="standings"></div>
+  </div>
+
+  <div class="card">
+    <h2>Players</h2>
+    <form class="row" id="addForm">
+      <input type="text" id="newName" placeholder="Add a player" autocomplete="off">
+      <button class="primary" type="submit">Add</button>
+    </form>
+  </div>
+
+  <div class="card" id="roundCard">
+    <h2 id="roundTitle">This round</h2>
+    <div id="entry"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="saveRound">Save round</button>
+      <button id="clearRound">Reset picks</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Round history <span class="empty" style="text-transform:none;letter-spacing:0">(click a cell to cycle 0 → 1 → 3)</span></h2>
+    <div id="history"></div>
+  </div>
+
+  <div class="card" id="graphCard">
+    <div class="row" style="justify-content:space-between; margin-bottom:12px">
+      <h2 style="margin:0">Momentum</h2>
+      <button id="replayGraph">↻ Replay</button>
+    </div>
+    <div id="graph"></div>
+    <div id="form"></div>
+  </div>
+
+  <div class="row">
+    <button class="danger" id="undoRound">Delete last round</button>
+    <button class="danger" id="newGame">New game</button>
+  </div>
+</div>
+</div>
+
+<script>
+const KEY = 'blankslate-scoreboard-v1';
+const VALUES = [0, 1, 3];
+let state = load();
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { return fresh(); }
+}
+function fresh() { return { players: [], rounds: [], current: {} }; }
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); render(); }
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const total = id => state.rounds.reduce((s, r) => s + (r[id] || 0), 0);
+const threes = id => state.rounds.filter(r => r[id] === 3).length;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const TARGET = 25;
+let justSaved = false;
+
+// Walks rounds in order so the winner is whoever first ends a round alone at the top with 25+.
+function gameResult() {
+  const totals = {};
+  for (let i = 0; i < state.rounds.length; i++) {
+    state.players.forEach(p => totals[p.id] = (totals[p.id] || 0) + (state.rounds[i][p.id] || 0));
+    const max = Math.max(0, ...state.players.map(p => totals[p.id]));
+    if (max < TARGET) continue;
+    const leaders = state.players.filter(p => totals[p.id] === max);
+    if (leaders.length === 1) return { winner: leaders[0], round: i + 1, tied: false };
+    if (i === state.rounds.length - 1) return { tied: true, names: leaders.map(p => p.name), score: max };
+  }
+  return null;
+}
+
+function render() {
+  $('roundLabel').textContent = state.rounds.length
+    ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played · first to ${TARGET} wins`
+    : `First to ${TARGET} wins`;
+
+  const result = gameResult();
+  const over = !!(result && result.winner);
+  $('banner').innerHTML = over
+    ? `<div class="banner win">🏆 ${esc(result.winner.name)} wins with ${total(result.winner.id)} points!</div>`
+    : result
+      ? `<div class="banner tie">Tied at ${result.score} between ${result.names.map(esc).join(' & ')}. Play on until someone leads.</div>`
+      : '';
+
+  const last = state.rounds[state.rounds.length - 1];
+  const score = id => total(id) * 1000 + threes(id);
+  const prevScore = id => score(id) - (last ? (last[id] || 0) * 1000 + (last[id] === 3 ? 1 : 0) : 0);
+  const ranked = [...state.players].sort((a, b) => score(b.id) - score(a.id));
+  const rankOf = (id, scoreFn) => 1 + state.players.filter(p => scoreFn(p.id) > scoreFn(id)).length;
+  const flash = justSaved ? 'flash' : '';
+  justSaved = false;
+
+  $('standings').innerHTML = ranked.length ? ranked.map(p => {
+    const rank = rankOf(p.id, score);
+    const gained = last ? last[p.id] || 0 : 0;
+    const moved = state.rounds.length > 1 ? rankOf(p.id, prevScore) - rank : 0;
+    const move = moved > 0 ? `<span class="move up">▲ ${moved}</span>`
+      : moved < 0 ? `<span class="move down">▼ ${-moved}</span>` : '';
+    const gain = gained ? `<span class="gain">+${gained}</span>` : '';
+    return `
+    <div class="rank ${flash} ${rank === 1 && total(p.id) > 0 && !(result && result.tied) ? 'first' : ''}">
+      <div class="pos">${rank}</div>
+      <div class="name">${esc(p.name)} <span class="threes">${threes(p.id)}×3</span></div>
+      ${move}${gain}
+      <div class="total">${total(p.id)}</div>
+      <button class="danger x" data-remove="${p.id}" title="Remove player">✕</button>
+    </div>`;
+  }).join('') : '<div class="empty">Add some players to get started.</div>';
+
+  $('roundCard').style.display = state.players.length && !over ? '' : 'none';
+  $('roundTitle').textContent = `Round ${state.rounds.length + 1}`;
+  $('entry').innerHTML = state.players.map(p => `
+    <div class="rank">
+      <div class="name">${esc(p.name)}</div>
+      <div class="pts">${VALUES.map(v =>
+        `<button data-pid="${p.id}" data-v="${v}" class="${(state.current[p.id] ?? 0) === v ? 'on' : ''}">${v}</button>`).join('')}
+      </div>
+    </div>`).join('');
+
+  $('history').innerHTML = state.rounds.length ? `
+    <table><thead><tr><th>Round</th>${state.players.map(p => `<th>${esc(p.name)}</th>`).join('')}</tr></thead>
+    <tbody>${state.rounds.map((r, ri) => `<tr><td>${ri + 1}</td>${state.players.map(p =>
+      `<td class="cell" data-r="${ri}" data-p="${p.id}">${r[p.id] || 0}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : '<div class="empty">Nothing yet.</div>';
+}
+
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('newName').value.trim();
+  if (!name) return;
+  state.players.push({ id: uid(), name });
+  $('newName').value = '';
+  save();
+});
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.remove) {
+    const p = state.players.find(p => p.id === t.dataset.remove);
+    if (confirm(`Remove ${p.name} and their points?`)) {
+      state.players = state.players.filter(x => x.id !== p.id);
+      state.rounds.forEach(r => delete r[p.id]);
+      delete state.current[p.id];
+      save();
+    }
+  } else if (t.dataset.pid) {
+    state.current[t.dataset.pid] = Number(t.dataset.v);
+    save();
+  } else if (t.classList.contains('cell')) {
+    const r = state.rounds[t.dataset.r], id = t.dataset.p;
+    r[id] = VALUES[(VALUES.indexOf(r[id] || 0) + 1) % VALUES.length];
+    save();
+  }
+});
+
+$('saveRound').onclick = () => {
+  const r = {};
+  state.players.forEach(p => r[p.id] = state.current[p.id] ?? 0);
+  state.rounds.push(r);
+  state.current = {};
+  justSaved = true;
+  save();
+};
+$('clearRound').onclick = () => { state.current = {}; save(); };
+$('undoRound').onclick = () => {
+  if (state.rounds.length && confirm('Delete the last round?')) { state.rounds.pop(); save(); }
+};
+$('newGame').onclick = () => {
+  if (!confirm('Start a new game? Scores reset.')) return;
+  const keep = confirm('Keep the same players?');
+  const { seen, recent, clue } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue };
+  save();
+};
+
+// 'after' renders "Word ___"; 'before' renders "___ Word"
+const CLUES = [
+  ['Sun','after'],['Fire','after'],['Water','after'],['Snow','after'],['Rain','after'],['Moon','after'],
+  ['Book','after'],['Door','after'],['Black','after'],['Blue','after'],['Red','after'],['Green','after'],
+  ['Hot','after'],['Cold','after'],['Light','after'],['Dark','after'],['Over','after'],['Under','after'],
+  ['Back','after'],['Head','after'],['Foot','after'],['Hand','after'],['Eye','after'],['Heart','after'],
+  ['Star','after'],['Sky','after'],['Sea','after'],['Sand','after'],['Rock','after'],['Paper','after'],
+  ['Pizza','after'],['Apple','after'],['Butter','after'],['Cheese','after'],['Salt','after'],['Sweet','after'],
+  ['Home','after'],['House','after'],['Class','after'],['School','after'],['Work','after'],['Time','after'],
+  ['Birth','after'],['Pass','after'],['Cross','after'],['Break','after'],['Fast','after'],['High','after'],
+  ['Ball','before'],['Board','before'],['Box','before'],['Day','before'],['Fish','before'],['Fly','before'],
+  ['Cake','before'],['Cup','before'],['Cat','before'],['Dog','before'],['Bird','before'],['House','before'],
+  ['Light','before'],['Line','before'],['Man','before'],['Mark','before'],['Room','before'],['Shop','before'],
+  ['Stone','before'],['Storm','before'],['Tree','before'],['Wall','before'],['Wood','before'],['Work','before'],
+  ['Bed','before'],['Book','before'],['Bell','before'],['Bag','before'],['Chair','before'],['Watch','before'],
+  ['Ring','before'],['Park','before'],['Ship','before'],['Back','before'],['Pot','before'],['Pan','before'],
+  ['Gold','after'],['Silver','after'],['Iron','after'],['Glass','after'],['Ice','after'],['Wind','after'],
+  ['Thunder','after'],['Cloud','after'],['Storm','after'],['Rainbow','after'],['Pink','after'],['White','after'],
+  ['Yellow','after'],['Orange','after'],['Purple','after'],['Brown','after'],['Corn','after'],['Pop','after'],
+  ['Peanut','after'],['Banana','after'],['Lemon','after'],['Chocolate','after'],['Cream','after'],['Honey','after'],
+  ['Sugar','after'],['Pepper','after'],['Bread','after'],['Egg','after'],['Milk','after'],['Coffee','after'],
+  ['Tea','after'],['Cookie','after'],['Fruit','after'],['Pumpkin','after'],['Potato','after'],['Bacon','after'],
+  ['Arm','after'],['Leg','after'],['Knee','after'],['Nose','after'],['Ear','after'],['Mouth','after'],
+  ['Tooth','after'],['Hair','after'],['Skin','after'],['Bone','after'],['Finger','after'],['Thumb','after'],
+  ['Neck','after'],['Brain','after'],['Beach','after'],['Ocean','after'],['River','after'],['Lake','after'],
+  ['Mountain','after'],['Hill','after'],['Forest','after'],['Garden','after'],['Farm','after'],['Field','after'],
+  ['City','after'],['Town','after'],['Road','after'],['Street','after'],['Bridge','after'],['Tower','after'],
+  ['Castle','after'],['Boat','after'],['Car','after'],['Bus','after'],['Train','after'],['Plane','after'],
+  ['Bike','after'],['Truck','after'],['Space','after'],['Earth','after'],['Key','after'],['Lock','after'],
+  ['Chain','after'],['Rope','after'],['String','after'],['Wire','after'],['Pipe','after'],['Mirror','after'],
+  ['Window','after'],['Floor','after'],['Roof','after'],['Table','after'],['Desk','after'],['Lamp','after'],
+  ['Candle','after'],['Clock','after'],['Phone','after'],['Camera','after'],['Screen','after'],['Radio','after'],
+  ['Game','after'],['Card','after'],['Coin','after'],['Money','after'],['Bank','after'],['Cash','after'],
+  ['Day','after'],['Night','after'],['Morning','after'],['Week','after'],['Year','after'],['Life','after'],
+  ['Love','after'],['Fun','after'],['Free','after'],['Dead','after'],['Top','after'],['Bottom','after'],
+  ['Side','after'],['Front','after'],['Out','after'],['Up','after'],['Down','after'],['Off','after'],
+  ['Full','after'],['Half','after'],['Double','after'],['Super','after'],['Mini','after'],['Big','after'],
+  ['Little','after'],['Long','after'],['Short','after'],['Open','after'],['Close','after'],['Easy','after'],
+  ['Hard','after'],['Soft','after'],['Loud','after'],['Wild','after'],['Dog','after'],['Cat','after'],
+  ['Horse','after'],['Bear','after'],['Lion','after'],['Monkey','after'],['Duck','after'],['Bee','after'],
+  ['Boat','before'],['Bus','before'],['Card','before'],['Case','before'],['Cloth','before'],['Coat','before'],
+  ['Code','before'],['Dust','before'],['Fall','before'],['Field','before'],['Fight','before'],['Food','before'],
+  ['Frame','before'],['Game','before'],['Gate','before'],['Glass','before'],['Guard','before'],['Gun','before'],
+  ['Hole','before'],['Horse','before'],['Jack','before'],['Jam','before'],['Jump','before'],['Land','before'],
+  ['Lock','before'],['Mail','before'],['Mill','before'],['Mind','before'],['Money','before'],['Mouth','before'],
+  ['Nut','before'],['Pack','before'],['Paper','before'],['Party','before'],['Pie','before'],['Pipe','before'],
+  ['Plate','before'],['Play','before'],['Point','before'],['Port','before'],['Post','before'],['Power','before'],
+  ['Print','before'],['Road','before'],['Rock','before'],['Roll','before'],['Rose','before'],['Rush','before'],
+  ['Salt','before'],['Sauce','before'],['Saw','before'],['Seat','before'],['Shell','before'],['Shirt','before'],
+  ['Shoe','before'],['Show','before'],['Side','before'],['Sign','before'],['Skin','before'],['Smith','before'],
+  ['Snake','before'],['Song','before'],['Spot','before'],['Spring','before'],['Star','before'],['Step','before'],
+  ['Stick','before'],['Stop','before'],['Street','before'],['String','before'],['Suit','before'],['Table','before'],
+  ['Tail','before'],['Talk','before'],['Tape','before'],['Test','before'],['Time','before'],['Tip','before'],
+  ['Top','before'],['Town','before'],['Toy','before'],['Track','before'],['Trap','before'],['Trip','before'],
+  ['Tub','before'],['Walk','before'],['Water','before'],['Wave','before'],['Way','before'],['Wheel','before'],
+  ['Wind','before'],['Wine','before'],['Wire','before'],['Yard','before'],['Zone','before'],['Sun','before'],
+  ['Moon','before'],['Fire','before'],['Snow','before'],['Rain','before'],['Sea','before'],['Sand','before'],
+  ['Sky','before'],['Foot','before'],['Hand','before'],['Head','before'],['Eye','before'],['Heart','before'],
+  ['Home','before'],['School','before'],['Class','before'],['Door','before'],['Apple','before'],['Butter','before'],
+];
+
+const WORD_COOLDOWN = 12;
+
+function nextClue() {
+  state.seen = state.seen || [];
+  state.recent = state.recent || [];
+  if (state.seen.length >= CLUES.length) state.seen = [];
+
+  const unseen = CLUES.map((_, i) => i).filter(i => !state.seen.includes(i));
+  const fresh = unseen.filter(i => !state.recent.includes(CLUES[i][0]));
+  const last = state.recent[state.recent.length - 1];
+  const pool = fresh.length ? fresh : unseen.filter(i => CLUES[i][0] !== last);
+  const choices = pool.length ? pool : unseen;
+
+  const i = choices[Math.floor(Math.random() * choices.length)];
+  state.seen.push(i);
+  state.recent = [...state.recent, CLUES[i][0]].slice(-WORD_COOLDOWN);
+  state.clue = i;
+  save();
+}
+
+function renderClue() {
+  const el = $('phrase');
+  if (state.clue == null) { el.innerHTML = '<span class="word">Press Next word</span>'; return; }
+  const [word, pos] = CLUES[state.clue];
+  const w = `<span class="word">${word}</span>`, b = '<span class="blank"></span>';
+  el.innerHTML = pos === 'after' ? w + b : b + w;
+}
+
+$('nextClue').onclick = nextClue;
+document.addEventListener('keydown', e => {
+  if (/input|textarea/i.test(e.target.tagName)) return;
+  if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); nextClue(); }
+});
+
+const LINE_COLORS = ['#ffd23f', '#4cc38a', '#5aa9ff', '#ff6b6b', '#c58bff', '#ff9f43', '#2ed3d3', '#f78fb3'];
+const FORM_WINDOW = 3;
+const anim = { key: '', raf: 0, p: 0, running: false };
+
+function renderGraph() {
+  const n = state.rounds.length;
+  $('graphCard').style.display = n ? '' : 'none';
+  if (!n) return;
+
+  const series = state.players.map((p, i) => {
+    let sum = 0;
+    const cum = [0, ...state.rounds.map(r => (sum += r[p.id] || 0))];
+    return { p, cum, color: LINE_COLORS[i % LINE_COLORS.length] };
+  });
+
+  const W = 640, H = 280, L = 36, R = 16, T = 16, B = 28;
+  const yMax = Math.max(TARGET, ...series.map(s => s.cum[n]));
+  const x = k => L + (k / n) * (W - L - R);
+  const y = v => H - B - (v / yMax) * (H - T - B);
+  const w = Math.min(FORM_WINDOW, n);
+
+  const peakOf = s => {
+    let best = null;
+    for (let k = w; k <= n; k++) {
+      const sumK = s.cum[k] - s.cum[k - w];
+      if (!best || sumK >= best.sum) best = { k, sum: sumK };
+    }
+    return best;
+  };
+  series.forEach(s => {
+    s.peak = peakOf(s);
+    s.now = s.cum[n] - s.cum[n - w];
+    s.avg = s.cum[n] / n;
+  });
+
+  const step = yMax <= 30 ? 5 : 10;
+  const grid = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, k) => k * step).map(v => {
+    return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#3a4256" stroke-width="1"/>
+            <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" fill="#9aa3b8" font-size="11">${v}</text>`;
+  }).join('');
+  const xLabels = Array.from({ length: n + 1 }, (_, k) =>
+    `<text x="${x(k)}" y="${H - 8}" text-anchor="middle" fill="#9aa3b8" font-size="11">${k}</text>`).join('');
+  const target = `<line x1="${L}" x2="${W - R}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#ffd23f" stroke-dasharray="5 5" opacity=".6"/>
+    <text x="${W - R}" y="${y(TARGET) - 4}" text-anchor="end" fill="#ffd23f" font-size="11">${TARGET}</text>`;
+  const draw = progress => {
+    const f = Math.min(n, Math.floor(progress));
+    const u = progress - f;
+    const at = f + u * u * (3 - 2 * u);
+    const lines = series.map(s => {
+      const pts = s.cum.slice(0, f + 1).map((v, k) => [x(k), y(v)]);
+      if (f < n && u > 0) pts.push([x(at), y(s.cum[f] + (s.cum[f + 1] - s.cum[f]) * (at - f))]);
+      const head = pts[pts.length - 1];
+      const peak = s.peak.k < n && progress >= s.peak.k
+        ? `<circle cx="${x(s.peak.k)}" cy="${y(s.cum[s.peak.k])}" r="5" fill="${s.color}" stroke="#12151d" stroke-width="2"/>` : '';
+      const tip = anim.running
+        ? `<circle cx="${head[0]}" cy="${head[1]}" r="6" fill="${s.color}"/>` : '';
+      return `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${peak}${tip}`;
+    }).join('');
+    const roundTag = anim.running
+      ? `<text x="${L + 8}" y="${T + 14}" fill="#f4f1e8" font-size="16" font-weight="700">${f === 0 ? 'Start' : 'Round ' + f}</text>` : '';
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative score by round">
+      ${grid}${target}${xLabels}${lines}${roundTag}</svg>`;
+  };
+
+  const legend = series.map(s =>
+    `<span class="lg"><i style="background:${s.color}"></i>${esc(s.p.name)}</span>`).join('');
+  $('graph').innerHTML = `<div id="chart"></div><div class="legend">${legend}<span class="lg muted">● marks where a player's form peaked</span></div>`;
+
+  const key = JSON.stringify([state.players.map(p => p.id), state.rounds]);
+  if (key !== anim.key) {
+    anim.key = key;
+    cancelAnimationFrame(anim.raf);
+    anim.running = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    anim.p = anim.running ? 0 : n;
+    if (anim.running) {
+      const ms = Math.min(700, 6000 / n), t0 = performance.now();
+      const tick = now => {
+        anim.p = Math.max(0, Math.min(n, (now - t0) / ms));
+        if (anim.p >= n) anim.running = false;
+        draw(anim.p);
+        if (anim.running) anim.raf = requestAnimationFrame(tick);
+      };
+      anim.raf = requestAnimationFrame(tick);
+    }
+  }
+  draw(anim.running ? anim.p : n);
+
+  const label = w < FORM_WINDOW ? `last ${w}` : `last ${FORM_WINDOW}`;
+  $('form').innerHTML = [...series].sort((a, b) => b.now - a.now).map(s => {
+    const expected = s.avg * w;
+    const status = s.now > expected + 1 ? ['🔥', 'In form', 'hot']
+      : s.now < expected - 1 ? ['❄️', 'Cooling', 'cold'] : ['➖', 'Steady', 'flat'];
+    const dropped = s.peak.k < n && s.peak.sum - s.now >= 2;
+    const steam = dropped
+      ? `Lost steam after round ${s.peak.k}: ${s.peak.sum} pts in that stretch, ${s.now} since.` : '';
+    return `<div class="formrow">
+      <i style="background:${s.color}"></i>
+      <b>${esc(s.p.name)}</b>
+      <span class="badge ${status[2]}">${status[0]} ${status[1]}</span>
+      <span class="muted">${s.now} ${s.now === 1 ? 'pt' : 'pts'} in ${label} rounds · ${s.avg.toFixed(1)}/round overall</span>
+      ${steam ? `<div class="steam">${steam}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+const _render = render;
+render = function () { _render(); renderClue(); renderGraph(); };
+$('replayGraph').onclick = () => { anim.key = ''; renderGraph(); };
+render();
+</script>
+</body>
+</html>
