@@ -60,6 +60,7 @@
   .banner.win { background:var(--acc); color:#222; font-size:22px; text-align:center; }
   .banner.tie { background:var(--bg); border:1px solid var(--acc); color:var(--acc); }
   .x { padding:4px 8px; font-size:12px; }
+  .banner.win button { display:block; margin:12px auto 0; font-size:16px; }
 </style>
 </head>
 <body>
@@ -154,6 +155,40 @@ function gameResult() {
   return null;
 }
 
+// WhatsApp renders *text* as bold. Ties share a place, and everyone tied for last gets the credit.
+function resultsText(winner) {
+  const score = id => total(id) * 1000 + threes(id);
+  const others = state.players.filter(p => p.id !== winner.id).sort((a, b) => score(b.id) - score(a.id));
+  const place = p => 2 + others.filter(o => score(o.id) > score(p.id)).length;
+  const medal = n => ['🥇', '🥈', '🥉'][n - 1] || `${n}.`;
+  const line = (p, n) => `${medal(n)} ${p.name}: ${total(p.id)} pts (${threes(p.id)}×3)`;
+  const lines = [
+    `*Blank Slate results* (${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''})`,
+    '',
+    `🏆 *${winner.name} wins!*`,
+    '',
+    line(winner, 1),
+    ...others.map(p => line(p, place(p))),
+  ];
+  if (others.length) {
+    const lowest = score(others[others.length - 1].id);
+    const last = others.filter(p => score(p.id) === lowest);
+    lines.push('', `💡 *Unique Thought Leader${last.length > 1 ? 's' : ''}:* ${last.map(p => p.name).join(' & ')}`,
+      'Recognised for truly original thinking that nobody else could match. 👏');
+  }
+  return lines.join('\n');
+}
+
+async function copyResults(button) {
+  const text = resultsText(gameResult().winner);
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = '✅ Copied! Paste into WhatsApp';
+  } catch {
+    prompt('Copy the results:', text);
+  }
+}
+
 function render() {
   $('roundLabel').textContent = state.rounds.length
     ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played · first to ${TARGET} wins`
@@ -162,7 +197,7 @@ function render() {
   const result = gameResult();
   const over = !!(result && result.winner);
   $('banner').innerHTML = over
-    ? `<div class="banner win">🏆 ${esc(result.winner.name)} wins with ${total(result.winner.id)} points!</div>`
+    ? `<div class="banner win">🏆 ${esc(result.winner.name)} wins with ${total(result.winner.id)} points!<button id="copyResults">📋 Copy results for WhatsApp</button></div>`
     : result
       ? `<div class="banner tie">Tied at ${result.score} between ${result.names.map(esc).join(' & ')}. Play on until someone leads.</div>`
       : '';
@@ -220,7 +255,9 @@ $('addForm').addEventListener('submit', e => {
 
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.dataset.remove) {
+  if (t.id === 'copyResults') {
+    copyResults(t);
+  } else if (t.dataset.remove) {
     const p = state.players.find(p => p.id === t.dataset.remove);
     if (confirm(`Remove ${p.name} and their points?`)) {
       state.players = state.players.filter(x => x.id !== p.id);
