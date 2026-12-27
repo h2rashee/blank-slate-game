@@ -60,6 +60,8 @@
   .banner.win { background:var(--acc); color:#222; font-size:22px; text-align:center; }
   .banner.tie { background:var(--bg); border:1px solid var(--acc); color:var(--acc); }
   .x { padding:4px 8px; font-size:12px; }
+  .rank.streak, .rank.streak:last-child { border:2px solid #ff9f43; border-radius:10px; padding:10px; margin:6px 0; box-shadow:0 0 12px rgba(255,159,67,.45); }
+  .fire { color:#ff9f43; font-weight:800; font-size:14px; margin-left:6px; white-space:nowrap; }
   .talk { background:var(--bg); border-left:4px solid var(--acc); border-radius:8px; padding:12px 14px; margin-bottom:10px; line-height:1.5; }
   .banner.win button { display:block; margin:12px auto 0; font-size:16px; }
 </style>
@@ -145,6 +147,7 @@ const $ = id => document.getElementById(id);
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 const TARGET = 25;
+const HOT_STREAK = 3; // scoring rounds in a row
 let justSaved = false;
 
 // Walks rounds in order so the winner is whoever first ends a round alone at the top with 25+.
@@ -240,6 +243,13 @@ function commentary() {
   return [round, board].filter(Boolean);
 }
 
+// Number of most recent rounds in a row in which the player scored.
+function streak(id) {
+  let k = 0;
+  while (k < state.rounds.length && state.rounds[state.rounds.length - 1 - k][id] > 0) k++;
+  return k;
+}
+
 function render() {
   $('roundLabel').textContent = state.rounds.length
     ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played · first to ${TARGET} wins`
@@ -270,11 +280,13 @@ function render() {
     const moved = state.rounds.length > 1 ? rankOf(p.id, prevScore) - rank : 0;
     const move = moved > 0 ? `<span class="move up">▲ ${moved}</span>`
       : moved < 0 ? `<span class="move down">▼ ${-moved}</span>` : '';
+    const run = streak(p.id);
+    const hot = run >= HOT_STREAK;
     const gain = gained ? `<span class="gain">+${gained}</span>` : '';
     return `
-    <div class="rank ${flash} ${rank === 1 && total(p.id) > 0 && !(result && result.tied) ? 'first' : ''}">
+    <div class="rank ${flash} ${hot ? 'streak' : ''} ${rank === 1 && total(p.id) > 0 && !(result && result.tied) ? 'first' : ''}">
       <div class="pos">${rank}</div>
-      <div class="name">${esc(p.name)} <span class="threes">${threes(p.id)}×3</span></div>
+      <div class="name">${esc(p.name)} <span class="threes">${threes(p.id)}×3</span>${hot ? `<span class="fire">🔥 ${run} in a row</span>` : ''}</div>
       ${move}${gain}
       <div class="total">${total(p.id)}</div>
       <button class="danger x" data-remove="${p.id}" title="Remove player">✕</button>
