@@ -20,6 +20,8 @@
   .clue button { font-size:18px; padding:14px 28px; }
   .clue .timer { font-size:72px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
   .clue .timer.up { color:#ff6b6b; }
+  .clue #restartTimer { font-size:18px; line-height:1; padding:6px 9px; border-color:transparent; background:none; color:var(--mute); }
+  .clue #restartTimer:hover, .clue #restartTimer:focus-visible { color:var(--ink); border-color:var(--line); }
   .clue .hint { color:var(--mute); font-size:13px; }
   .wrap { width:100%; max-width:900px; margin:0 auto; display:grid; gap:16px; padding:20px; align-content:start; }
   @media (max-width: 800px) { .layout { grid-template-columns:1fr; } .clue { position:static; height:auto; min-height:50vh; border-right:0; } }
@@ -79,10 +81,9 @@
   <div class="label">Fill in the blank</div>
   <div class="phrase" id="phrase"></div>
   <button class="primary" id="nextClue">Next word</button>
-  <div class="timer" id="timer"></div>
   <div class="row">
-    <button id="restartTimer">↻ Restart timer</button>
-    <label class="hint row">Timer <input type="number" id="secondsInput" min="1" max="999" step="1"> seconds</label>
+    <div class="timer" id="timer"></div>
+    <button id="restartTimer" title="Restart timer" aria-label="Restart timer">↻</button>
   </div>
   <div class="hint">Space or → for the next word</div>
 </section>
@@ -91,6 +92,7 @@
     <h1>Blank <span>Slate</span> Scoreboard</h1>
     <div class="empty" id="roundLabel"></div>
     <label class="empty row">First to <input type="number" id="targetInput" min="1" max="999" step="1"> points wins</label>
+    <label class="empty row">Timer <input type="number" id="secondsInput" min="1" max="999" step="1"> seconds</label>
   </div>
 
   <div class="card">
