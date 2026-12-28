@@ -22,6 +22,7 @@
   .clue .timer.up { color:#ff6b6b; }
   .clue #restartTimer { font-size:18px; line-height:1; padding:6px 9px; border-color:transparent; background:none; color:var(--mute); }
   .clue #restartTimer:hover, .clue #restartTimer:focus-visible { color:var(--ink); border-color:var(--line); }
+  .confetti { position:fixed; top:-16px; width:9px; height:14px; pointer-events:none; z-index:10; }
   .clue .hint { color:var(--mute); font-size:13px; }
   .wrap { width:100%; max-width:900px; margin:0 auto; display:grid; gap:16px; padding:20px; align-content:start; }
   @media (max-width: 800px) { .layout { grid-template-columns:1fr; } .clue { position:static; height:auto; min-height:50vh; border-right:0; } }
@@ -170,6 +171,22 @@ function showTime(left) {
   $('timer').textContent = left > 0 ? left : "Time's up!";
   $('timer').className = left > 0 ? 'timer' : 'timer up';
 }
+// A one-off burst of falling paper; each piece removes itself when it lands.
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < 150; i++) {
+    const bit = document.createElement('i');
+    bit.className = 'confetti';
+    bit.style.left = `${Math.random() * 100}vw`;
+    bit.style.background = LINE_COLORS[i % LINE_COLORS.length];
+    document.body.appendChild(bit);
+    bit.animate(
+      [{ transform: 'translate(0, 0) rotate(0deg)' },
+       { transform: `translate(${Math.random() * 200 - 100}px, 105vh) rotate(${Math.random() * 1080 - 540}deg)` }],
+      { duration: 1500 + Math.random() * 1500, delay: Math.random() * 300, easing: 'cubic-bezier(.3,.6,.7,1)', fill: 'both' }
+    ).onfinish = () => bit.remove();
+  }
+}
 function resetTimer() { clearInterval(ticker); showTime(timerSeconds()); }
 // Counts down against a deadline so a throttled background tab stays accurate.
 function startTimer() {
@@ -178,7 +195,7 @@ function startTimer() {
   ticker = setInterval(() => {
     const left = Math.ceil((end - Date.now()) / 1000);
     showTime(left);
-    if (left <= 0) clearInterval(ticker);
+    if (left <= 0) { clearInterval(ticker); confetti(); }
   }, 200);
 }
 
