@@ -588,6 +588,90 @@ const MODES = {
 };
 const mode = () => MODES[state.mode] || MODES.starter;
 
+// Words that bring each other to mind. A word isn't drawn soon after another from the same group.
+const RELATED = [
+  'Sun Moon Star Sky Space Earth Orbit Solar Lunar Night Day Light Dark Shade Glow World',
+  'Rain Snow Storm Wind Thunder Cloud Rainbow Ice Cold Hot Fall Drop Gale Dry Wet Frozen Flakes Summer Spring',
+  'Water Sea Ocean River Lake Beach Sand Wave Stream Boat Ship Port Harbour Anchor Fish Shark Crab Shell Tank Tub Well Bay Island Wash Shower Flow Drift Tropical',
+  'Fire Flame Spark Flare Burn Burning Candle Lamp Flash Bolt Electric Current Charge Power Magnetic Atomic',
+  'Black Blue Red Green Pink White Yellow Orange Purple Brown Gold Golden Silver Scarlet Amber Ivory Paint',
+  'Gold Golden Silver Iron Copper Steel Brass Glass Crystal Marble Metal Silk Velvet Wood Stone Rock Rubber',
+  'Head Foot Feet Hand Eye Heart Arm Leg Knee Nose Ear Mouth Tooth Hair Skin Bone Finger Thumb Neck Brain Body Face Lip Belly Back Mind',
+  'Pizza Apple Butter Cheese Salt Sweet Pepper Sugar Honey Bread Egg Milk Cream Corn Pop Peanut Banana Lemon Chocolate Cookie Fruit Pumpkin Potato Bacon Cake Pie Sauce Rice Jam Jelly Candy Meat Salad Fried Baked Fry Food Grape Cherry Berry Bean Chip Chicken Lunch Picnic Plate Pan Pot Raw Fat Fresh',
+  'Coffee Tea Milk Juice Wine Beer Cup Bowl Pot Water',
+  'Dog Cat Horse Bear Lion Monkey Duck Bee Bird Fly Bug Snake Cow Jungle Tail Tiger Wolf Eagle Raven Spider Serpent Dragon',
+  'Mountain Hill Forest Garden Farm Field Meadow Canyon Desert Valley Ridge Crest Vale Tree Wood Land Ground Yard Park Frontier Rose',
+  'City Town Road Street Bridge Tower Castle Way Track Gate Country Court Station Market Haven Spire',
+  'Car Bus Train Plane Bike Truck Jet Flight Drive Driver Wheel Gear Parking Boat Ship Gas Oil Traffic Moving',
+  'Home House Room Bed Door Window Floor Roof Wall Table Desk Chair Seat Mirror Lamp Pillow Blanket Stool Pad',
+  'School Class Book Paper Word Story Note Script Pen Print Test Course Language Page Ledger',
+  'Work Job Office Business Trade Craft Craftsman Maker Master Duty Service Shop Store Keeper Guard',
+  'Money Coin Cash Bank Dollar Penny Pay Fee Gold Market Check Ledger Trade Free Cheap',
+  'Time Clock Watch Hour Week Year Morning Evening Night Day Date Second Minute',
+  'Game Card Play Ball Board Sport Team Tennis Bowling Skate Match Point Dance Party Song Band Drum Show Toy Doll Fun',
+  'Phone Camera Screen Radio Mail Post Signal Code Cipher Riddle Scope Graph Meter Digital Virtual Tape',
+  'Chain Rope String Wire Pipe Knot Loop Thread Lash Line Band',
+  'Key Lock Hold Grip Catcher Holder Keeper Bearer',
+  'Birthday Birth Christmas Gift Party Holiday Cake Candle',
+  'Ghost Spirit Soul Devil Angel Holy Sacred Mystic Wicked Mortal Dead Life Shrine Shadow Dream',
+  'Gun Shot Arrow Blade Shield Hammer Needle Edge Saw Sharp Cut Fight Strike Stroke Saw',
+  'Up Down Off Out Over Under Top Bottom Side Front Back Left Right Turn Center Core',
+  'North South East West Polar',
+  'Big Little Small Mini Super Great Grand Long Short Half Full Double',
+  'Run Running Jump Jumper Walk Step Runner Hunter Seeker Race',
+  'Love Heart Friend Mate Mother Child Guy Guest Man',
+].map(g => new Set(g.split(' ')));
+// Word pairs that snap together into a word or phrase ("Center" then "Court"), in either order.
+const PAIRS = new Set(`
+Center:Circle,Court,Field,Stage,Point,Piece,Fold
+Sun:Flower,Glass,Burn,Set Fire:Work,Fly,Man,Guard,Side,Arm,Wood Water:Fall,Mark,Way,Wheel,Proof
+Book:Case,Mark,Shop,Worm Door:Bell,Step,Man,Way,Stop Black:Board,Bird,Mail,Smith,Jack,List,Market,Belt
+Blue:Bird,Bell,Print,Berry Green:House,Back,Card,Light Red:Wood,Head,Card Hot:Dog,House,Shot,Line,Plate,Head
+Cold:Shoulder,War Light:House,Weight,Year Over:Time,Board,Coat,Look,Pass Under:Dog,Ground,Water,Study
+Back:Pack,Bone,Yard,Ground,Fire,Hand,Side,Track Head:Line,Light,Band,Stone,Room Foot:Ball,Print,Step,Note,Path,Hold
+Hand:Bag,Shake,Book,Made Eye:Ball,Lash,Brow Heart:Beat,Break,Burn Star:Fish,Light,Dust Sea:Shell,Food,Side,Horse,Weed
+Sand:Castle,Box,Paper,Storm,Bag Paper:Work,Back,Clip,Weight,Boy Pizza:Box Apple:Pie,Sauce,Juice Butter:Fly,Milk,Cup,Ball,Scotch
+Cheese:Cake,Burger Sweet:Heart,Corn,Potato Home:Work,Land,Made,Town,Sick House:Work,Boat,Hold,Fly,Keeper,Coat
+Class:Room,Mate Work:Shop,Man,Book,Load,Force,Bench Time:Table,Line,Piece,Bomb Birth:Day,Mark,Place,Stone
+Pass:Port,Word Cross:Word,Road,Walk,Bow Break:Fast,Down,Dance Fast:Food,Lane High:Way,School,Light,Chair,Land
+Ball:Room,Park,Game Life:Time,Boat,Guard,Style,Line Jelly:Fish,Bean Jack:Pot,Knife Jump:Suit,Rope,Shot
+Spot:Light,Check Face:Book,Lift Pit:Stop,Fall,Bull Tree:House,Top Front:Door,Line,Page,Man Super:Man,Market,Bowl,Star
+Bed:Room,Time,Bug,Rock,Spread Flash:Light,Back,Card Real:Estate Mouth:Wash,Piece,Guard Night:Mare,Gown,Club,Fall,Stand,Light
+Pot:Hole,Luck,Belly Pillow:Case,Fight,Talk Cash:Flow,Cow,Back,Register Baked:Bean,Potato Tough:Love,Guy,Luck
+Mother:Board,Land,Hood Coffee:Table,Bean,Cup,Shop,Break,Pot Parking:Lot,Ticket Third:Base,Party,Degree
+Rice:Paper,Pudding,Cake Pop:Corn,Star,Quiz Gas:Station,Mask,Light,Tank Business:Card,Class,Man Hang:Man,Over,Nail
+Team:Mate,Work,Player,Spirit String:Bean Base:Ball,Line,Board World:Cup,War,Wide Play:Ground,Mate,House,Date,Pen
+Check:Mate,Point,List,Book Mass:Market,Media Court:Yard,Room,Case,Ship Best:Man,Friend,Seller False:Teeth,Alarm
+Tooth:Brush,Pick,Paste,Ache,Fairy Soft:Ball,Drink,Ware Party:Line,Animal Soul:Mate,Food Chop:Stick
+Gift:Card,Shop,Wrap Day:Dream,Light,Break Strip:Mall,Search Country:Side,Club,Man Summer:Time,House,Camp
+Jet:Lag,Stream,Set Prime:Time,Minister Better:Half Half:Time,Way,Moon Sound:Track,Proof,Board,Wave Round:Table,About
+Belly:Button,Ache,Flop,Dance Truck:Stop,Driver,Load Chain:Saw,Mail,Link,Gang Brass:Band Chicken:Wing,Soup,Pox
+Health:Care,Food,Club Snow:Ball,Man,Flake,Board,Drift,Plough Happy:Hour,Meal Guess:Work,Who Tight:Rope
+Christmas:Tree,Card,Cake Rock:Star,Band Rubber:Band,Duck,Stamp Moving:Van Pepper:Mint,Corn,Spray Cherry:Pick,Pie,Tree,Blossom
+Salt:Water,Shaker Go:Kart,Ahead Pocket:Watch,Money,Knife Master:Piece,Mind,Card,Key,Class Right:Hand,Angle
+Grand:Stand,Child,Father,Piano,Slam Mountain:Bike,Lion,Range Even:Song,Handed Crab:Apple,Cake Heavy:Weight,Metal
+Grape:Fruit,Vine,Juice Key:Board,Chain,Note,Stone,Hole Deep:End,Sea,Fry Sweat:Shirt,Band,Shop Roller:Coaster,Skate,Blade
+Big:Top,Deal,Foot,Ben Lunch:Box,Time,Break Candy:Floss,Cane,Bar Never:Land,More Short:Cake,Bread,Cut,Stop,List
+Meat:Ball,Loaf Moon:Light,Walk,Stone Rain:Bow,Coat,Drop,Forest,Water Wind:Mill,Screen,Fall,Surf
+Ice:Cream,Berg,Cube Honey:Moon,Comb,Bee,Dew Egg:Shell,Plant,Cup Milk:Shake,Man Bread:Board,Winner,Crumb
+Pan:Cake Tea:Pot,Spoon,Cup,Bag,Time,Party Drum:Stick,Kit Egg:Head Jam:Jar Duck:Pond Horse:Shoe,Power,Radish
+Dog:House,Fight,Tag Cat:Walk,Fish,Nap Bear:Trap,Hug Fish:Bowl,Net,Tank,Cake Fly:Paper,Wheel Bird:Cage,Bath,House,Brain
+Key:Ring Ear:Ring,Drum,Wax,Phone Finger:Print,Nail,Tip Thumb:Tack,Print,Nail Neck:Lace,Tie,Line Hair:Brush,Cut,Band,Line
+Skin:Care,Head Bone:Yard,Marrow Arm:Chair,Band,Pit Leg:Room,Work Knee:Cap Nose:Dive,Bag Brain:Storm,Wash,Child,Power
+Down:Town,Fall,Load,Stairs Out:Side,Break,Fit,Law,Post Up:Set,Stairs,Date,Town,Load Off:Spring,Shore,Side,Hand,Beat,Duty
+Top:Coat,Soil,Hat Show:Case,Room,Boat,Time,Down,Jumper Water:Melon,Colour Spring:Board,Time Order:Form
+Power:Point,House,Plant Post:Card,Man,Box,Code Road:Block,Side,Work,Map Stop:Watch,Gap Watch:Tower,Dog,Man
+Ghost:Town,Writer Silver:Ware,Spoon,Fish Gold:Fish,Mine,Rush,Medal Iron:Man,Clad Glass:House,Ware
+Secret:Service Common:Wealth,Room,Sense Civil:War,Service Public:House,School Blind:Fold,Spot,Date
+Dream:Catcher,Land Spirit:Level Devil:May Dragon:Fly Tiger:Lily Eagle:Eye Raven:Hair Spider:Man,Web Arrow:Head
+Shield:Wall Needle:Point,Work Field:Trip,Day Valley:Girl Desert:Island Signal:Box Current:Account Charge:Card
+`.trim().split(/\s+/).flatMap(entry => {
+  const [a, bs] = entry.split(':');
+  return bs.split(',').flatMap(b => [`${a} ${b}`, `${b} ${a}`]);
+}));
+const related = (a, b) => PAIRS.has(`${a} ${b}`) || RELATED.some(g => g.has(a) && g.has(b));
+const RELATED_WINDOW = 5; // how many previous words to check against
+
 const WORD_COOLDOWN = 12;
 
 function nextClue() {
@@ -596,11 +680,14 @@ function nextClue() {
   state.recent = state.recent || [];
   if (state[seen].length >= clues.length) state[seen] = [];
 
-  const unseen = clues.map((_, i) => i).filter(i => !state[seen].includes(i));
-  const fresh = unseen.filter(i => !state.recent.includes(clues[i][0]));
-  const last = state.recent[state.recent.length - 1];
-  const pool = fresh.length ? fresh : unseen.filter(i => clues[i][0] !== last);
-  const choices = pool.length ? pool : unseen;
+  // Protect the last 5 words shown and the words of the last 5 saved rounds (skips can make these differ).
+  const played = state.rounds.slice(-RELATED_WINDOW).map(r => r._clue && r._clue.replace('___', '').trim()).filter(Boolean);
+  const avoid = [...state.recent.slice(-RELATED_WINDOW), ...played];
+  const ok = i => !state.recent.includes(clues[i][0]) && !avoid.some(w => w === clues[i][0] || related(w, clues[i][0]));
+  const all = clues.map((_, i) => i);
+  let choices = all.filter(i => !state[seen].includes(i) && ok(i));
+  // Only related words left unseen: start the deck again early rather than break the protection.
+  if (!choices.length) { state[seen] = []; choices = all.filter(ok); }
 
   const i = choices[Math.floor(Math.random() * choices.length)];
   state[seen].push(i);
