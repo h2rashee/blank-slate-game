@@ -18,6 +18,8 @@
   .clue .word { color:var(--acc); }
   .clue .blank { display:inline-block; min-width:2.6em; border-bottom:.09em solid var(--ink); height:1em; }
   .clue button { font-size:18px; padding:14px 28px; }
+  .clue .timer { font-size:72px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+  .clue .timer.up { color:#ff6b6b; }
   .clue .hint { color:var(--mute); font-size:13px; }
   .wrap { width:100%; max-width:900px; margin:0 auto; display:grid; gap:16px; padding:20px; align-content:start; }
   @media (max-width: 800px) { .layout { grid-template-columns:1fr; } .clue { position:static; height:auto; min-height:50vh; border-right:0; } }
@@ -77,6 +79,11 @@
   <div class="label">Fill in the blank</div>
   <div class="phrase" id="phrase"></div>
   <button class="primary" id="nextClue">Next word</button>
+  <div class="timer" id="timer"></div>
+  <div class="row">
+    <button id="restartTimer">↻ Restart timer</button>
+    <label class="hint row">Timer <input type="number" id="secondsInput" min="1" max="999" step="1"> seconds</label>
+  </div>
   <div class="hint">Space or → for the next word</div>
 </section>
 <div class="wrap">
@@ -152,6 +159,26 @@ const DEFAULT_TARGET = 25;
 const targetScore = () => state.target || DEFAULT_TARGET;
 const HOT_STREAK = 3; // scoring rounds in a row
 let justSaved = false;
+
+const DEFAULT_SECONDS = 12;
+const timerSeconds = () => state.seconds || DEFAULT_SECONDS;
+let ticker = 0;
+
+function showTime(left) {
+  $('timer').textContent = left > 0 ? left : "Time's up!";
+  $('timer').className = left > 0 ? 'timer' : 'timer up';
+}
+function resetTimer() { clearInterval(ticker); showTime(timerSeconds()); }
+// Counts down against a deadline so a throttled background tab stays accurate.
+function startTimer() {
+  resetTimer();
+  const end = Date.now() + timerSeconds() * 1000;
+  ticker = setInterval(() => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    showTime(left);
+    if (left <= 0) clearInterval(ticker);
+  }, 200);
+}
 
 // Walks rounds in order so the winner is whoever first ends a round alone at the top with 25+.
 function gameResult() {
@@ -258,6 +285,7 @@ function render() {
     ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played`
     : '';
   $('targetInput').value = targetScore();
+  $('secondsInput').value = timerSeconds();
 
   const result = gameResult();
   const over = !!(result && result.winner);
@@ -328,6 +356,7 @@ document.addEventListener('click', e => {
   if (t.dataset.mode) {
     state.mode = t.dataset.mode;
     save();
+    resetTimer();
   } else if (t.id === 'copyResults') {
     copyResults(t);
   } else if (t.dataset.remove) {
@@ -360,6 +389,7 @@ $('saveRound').onclick = () => {
   state.current = {};
   justSaved = true;
   save();
+  resetTimer();
 };
 $('targetInput').onchange = e => {
   const v = Number(e.target.value);
@@ -373,9 +403,10 @@ $('undoRound').onclick = () => {
 $('newGame').onclick = () => {
   if (!confirm('Start a new game? Scores reset.')) return;
   const keep = confirm('Keep the same players?');
-  const { seen, recent, clue, mode, seenRegular, clueRegular, target } = state;
-  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, target };
+  const { seen, recent, clue, mode, seenRegular, clueRegular, target, seconds } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, target, seconds };
   save();
+  resetTimer();
 };
 
 // 'after' renders "Word ___"; 'before' renders "___ Word"
@@ -525,6 +556,7 @@ function nextClue() {
   state.recent = [...state.recent, clues[i][0]].slice(-WORD_COOLDOWN);
   state[clue] = i;
   save();
+  startTimer();
 }
 
 function renderClue() {
@@ -538,6 +570,13 @@ function renderClue() {
 }
 
 $('nextClue').onclick = nextClue;
+$('restartTimer').onclick = startTimer;
+$('secondsInput').onchange = e => {
+  const v = Number(e.target.value);
+  if (Number.isInteger(v) && v >= 1 && v <= 999) state.seconds = v;
+  save();
+  resetTimer();
+};
 document.addEventListener('keydown', e => {
   if (/input|textarea/i.test(e.target.tagName)) return;
   if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); nextClue(); }
@@ -652,6 +691,7 @@ const _render = render;
 render = function () { _render(); renderClue(); renderGraph(); };
 $('replayGraph').onclick = () => { anim.key = ''; renderGraph(); };
 render();
+resetTimer();
 </script>
 </body>
 </html>
