@@ -78,6 +78,7 @@
   <div class="row">
     <button data-mode="starter">Starter</button>
     <button data-mode="regular">Regular</button>
+    <button data-mode="advanced">Advanced</button>
   </div>
   <div class="label">Fill in the blank</div>
   <div class="phrase" id="phrase"></div>
@@ -422,8 +423,8 @@ $('undoRound').onclick = () => {
 $('newGame').onclick = () => {
   if (!confirm('Start a new game? Scores reset.')) return;
   const keep = confirm('Keep the same players?');
-  const { seen, recent, clue, mode, seenRegular, clueRegular, target, seconds } = state;
-  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, target, seconds };
+  const { seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds };
   save();
   resetTimer();
 };
@@ -549,10 +550,41 @@ const REGULAR_CLUES = [
   ['Flow','before'], ['Fight','before'], ['Flight','before'], ['Print','before'], ['Ever','before'],
 ];
 
+// Advanced mode: our own list of less obvious words with many possible answers, so matching is harder.
+const ADVANCED_CLUES = [
+  ['Ghost','after'], ['Shadow','after'], ['Crown','after'], ['Silk','after'], ['Velvet','after'], ['Copper','after'],
+  ['Steel','after'], ['Marble','after'], ['Crystal','after'], ['Amber','after'], ['Ivory','after'], ['Scarlet','after'],
+  ['Royal','after'], ['Mystic','after'], ['Wicked','after'], ['Sacred','after'], ['Secret','after'], ['Silent','after'],
+  ['Quick','after'], ['Slow','after'], ['Dry','after'], ['Wet','after'], ['Raw','after'], ['Flat','after'],
+  ['Sharp','after'], ['Blind','after'], ['Broken','after'], ['Frozen','after'], ['Burning','after'], ['Flying','after'],
+  ['Running','after'], ['Falling','after'], ['Rising','after'], ['Common','after'], ['Private','after'], ['Public','after'],
+  ['Civil','after'], ['Social','after'], ['Solar','after'], ['Lunar','after'], ['Polar','after'], ['Magnetic','after'],
+  ['Electric','after'], ['Atomic','after'], ['Digital','after'], ['Virtual','after'], ['Mortal','after'], ['Parallel','after'],
+  ['Blank','after'], ['Dream','after'], ['Echo','after'], ['Spirit','after'], ['Devil','after'], ['Angel','after'],
+  ['Dragon','after'], ['Tiger','after'], ['Wolf','after'], ['Eagle','after'], ['Shark','after'], ['Raven','after'],
+  ['Spider','after'], ['Serpent','after'], ['Anchor','after'], ['Arrow','after'], ['Blade','after'], ['Shield','after'],
+  ['Hammer','after'], ['Needle','after'], ['Thread','after'], ['Ledger','after'], ['Harbour','after'], ['Meadow','after'],
+  ['Canyon','after'], ['Desert','after'], ['Island','after'], ['Valley','after'], ['Frontier','after'], ['Orbit','after'],
+  ['Signal','after'], ['Cipher','after'], ['Riddle','after'], ['Motion','after'], ['Balance','after'], ['Pressure','after'],
+  ['Current','after'], ['Charge','after'], ['Matter','after'], ['Measure','after'], ['Bound','before'], ['Proof','before'],
+  ['Craft','before'], ['Wright','before'], ['Scape','before'], ['Ward','before'], ['Wise','before'], ['Fold','before'],
+  ['Monger','before'], ['Stead','before'], ['Ridge','before'], ['Gale','before'], ['Vale','before'], ['Crest','before'],
+  ['Haven','before'], ['Spire','before'], ['Bay','before'], ['Shift','before'], ['Span','before'], ['Stroke','before'],
+  ['Strike','before'], ['Charge','before'], ['Pass','before'], ['Press','before'], ['Trade','before'], ['Craftsman','before'],
+  ['Master','before'], ['Maker','before'], ['Hunter','before'], ['Runner','before'], ['Jumper','before'], ['Breaker','before'],
+  ['Catcher','before'], ['Dealer','before'], ['Holder','before'], ['Bearer','before'], ['Seeker','before'], ['Watcher','before'],
+  ['Weaver','before'], ['Blade','before'], ['Edge','before'], ['Core','before'], ['Lift','before'], ['Drift','before'],
+  ['Shade','before'], ['Glow','before'], ['Spark','before'], ['Flare','before'], ['Bolt','before'], ['Lash','before'],
+  ['Grip','before'], ['Hold','before'], ['Knot','before'], ['Loop','before'], ['Ground','before'], ['Stream','before'],
+  ['Turn','before'], ['Over','before'], ['Out','before'], ['Up','before'], ['Off','before'], ['Note','before'],
+  ['Script','before'], ['Graph','before'], ['Phone','before'], ['Scope','before'], ['Meter','before'],
+];
+
 // Each mode remembers its own current clue and which prompts it has already shown.
 const MODES = {
   starter: { clues: CLUES, clue: 'clue', seen: 'seen' },
   regular: { clues: REGULAR_CLUES, clue: 'clueRegular', seen: 'seenRegular' },
+  advanced: { clues: ADVANCED_CLUES, clue: 'clueAdvanced', seen: 'seenAdvanced' },
 };
 const mode = () => MODES[state.mode] || MODES.starter;
 
