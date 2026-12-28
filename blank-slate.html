@@ -24,6 +24,7 @@
   .card { background:var(--card); border-radius:14px; padding:18px; }
   .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   input[type=text] { background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:10px 12px; border-radius:8px; font-size:16px; flex:1; min-width:140px; }
+  input[type=number] { background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:6px 8px; border-radius:8px; font-size:16px; width:80px; }
   button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:10px 14px; border-radius:8px; }
   button:hover { border-color:var(--acc); }
   button.primary { background:var(--acc); color:#222; border-color:var(--acc); font-weight:700; }
@@ -82,6 +83,7 @@
   <div>
     <h1>Blank <span>Slate</span> Scoreboard</h1>
     <div class="empty" id="roundLabel"></div>
+    <label class="empty row">First to <input type="number" id="targetInput" min="1" max="999" step="1"> points wins</label>
   </div>
 
   <div class="card">
@@ -146,7 +148,8 @@ const threes = id => state.rounds.filter(r => r[id] === 3).length;
 const $ = id => document.getElementById(id);
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-const TARGET = 25;
+const DEFAULT_TARGET = 25;
+const targetScore = () => state.target || DEFAULT_TARGET;
 const HOT_STREAK = 3; // scoring rounds in a row
 let justSaved = false;
 
@@ -156,7 +159,7 @@ function gameResult() {
   for (let i = 0; i < state.rounds.length; i++) {
     state.players.forEach(p => totals[p.id] = (totals[p.id] || 0) + (state.rounds[i][p.id] || 0));
     const max = Math.max(0, ...state.players.map(p => totals[p.id]));
-    if (max < TARGET) continue;
+    if (max < targetScore()) continue;
     const leaders = state.players.filter(p => totals[p.id] === max);
     if (leaders.length === 1) return { winner: leaders[0], round: i + 1, tied: false };
     if (i === state.rounds.length - 1) return { tied: true, names: leaders.map(p => p.name), score: max };
@@ -236,7 +239,7 @@ function commentary() {
     const gap = now.max - Math.max(0, ...sums(n).filter(x => !now.who.includes(x.p)).map(x => x.t));
     if (now.who.length > 1) board = `${names(now.who)} are tied on ${now.max}. Somebody blink.`;
     else if (newLead) board = `New leader: ${now.who[0].name} takes the top spot with ${now.max}.`;
-    else if (TARGET - now.max <= 3 && now.max < TARGET) board = `${now.who[0].name} needs just ${TARGET - now.max} more. Stop matching them!`;
+    else if (targetScore() - now.max <= 3 && now.max < targetScore()) board = `${now.who[0].name} needs just ${targetScore() - now.max} more. Stop matching them!`;
     else if (gap >= 6) board = `${now.who[0].name} is ${gap} points clear. Is anyone going to do something?`;
     else board = `${now.who[0].name} still leads by ${gap}. It's anyone's game.`;
   }
@@ -252,8 +255,9 @@ function streak(id) {
 
 function render() {
   $('roundLabel').textContent = state.rounds.length
-    ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played · first to ${TARGET} wins`
-    : `First to ${TARGET} wins`;
+    ? `${state.rounds.length} round${state.rounds.length > 1 ? 's' : ''} played`
+    : '';
+  $('targetInput').value = targetScore();
 
   const result = gameResult();
   const over = !!(result && result.winner);
@@ -357,6 +361,11 @@ $('saveRound').onclick = () => {
   justSaved = true;
   save();
 };
+$('targetInput').onchange = e => {
+  const v = Number(e.target.value);
+  if (Number.isInteger(v) && v >= 1 && v <= 999) state.target = v;
+  save(); // re-renders, which restores the old value if the entry was invalid
+};
 $('clearRound').onclick = () => { state.current = {}; save(); };
 $('undoRound').onclick = () => {
   if (state.rounds.length && confirm('Delete the last round?')) { state.rounds.pop(); save(); }
@@ -364,8 +373,8 @@ $('undoRound').onclick = () => {
 $('newGame').onclick = () => {
   if (!confirm('Start a new game? Scores reset.')) return;
   const keep = confirm('Keep the same players?');
-  const { seen, recent, clue, mode, seenRegular, clueRegular } = state;
-  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular };
+  const { seen, recent, clue, mode, seenRegular, clueRegular, target } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, target };
   save();
 };
 
@@ -550,7 +559,7 @@ function renderGraph() {
   });
 
   const W = 640, H = 280, L = 36, R = 16, T = 16, B = 28;
-  const yMax = Math.max(TARGET, ...series.map(s => s.cum[n]));
+  const yMax = Math.max(targetScore(), ...series.map(s => s.cum[n]));
   const x = k => L + (k / n) * (W - L - R);
   const y = v => H - B - (v / yMax) * (H - T - B);
   const w = Math.min(FORM_WINDOW, n);
@@ -569,15 +578,15 @@ function renderGraph() {
     s.avg = s.cum[n] / n;
   });
 
-  const step = yMax <= 30 ? 5 : 10;
+  const step = yMax <= 30 ? 5 : yMax <= 100 ? 10 : Math.ceil(yMax / 100) * 10;
   const grid = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, k) => k * step).map(v => {
     return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#3a4256" stroke-width="1"/>
             <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" fill="#9aa3b8" font-size="11">${v}</text>`;
   }).join('');
   const xLabels = Array.from({ length: n + 1 }, (_, k) =>
     `<text x="${x(k)}" y="${H - 8}" text-anchor="middle" fill="#9aa3b8" font-size="11">${k}</text>`).join('');
-  const target = `<line x1="${L}" x2="${W - R}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#ffd23f" stroke-dasharray="5 5" opacity=".6"/>
-    <text x="${W - R}" y="${y(TARGET) - 4}" text-anchor="end" fill="#ffd23f" font-size="11">${TARGET}</text>`;
+  const target = `<line x1="${L}" x2="${W - R}" y1="${y(targetScore())}" y2="${y(targetScore())}" stroke="#ffd23f" stroke-dasharray="5 5" opacity=".6"/>
+    <text x="${W - R}" y="${y(targetScore()) - 4}" text-anchor="end" fill="#ffd23f" font-size="11">${targetScore()}</text>`;
   const draw = progress => {
     const f = Math.min(n, Math.floor(progress));
     const u = progress - f;
@@ -602,7 +611,7 @@ function renderGraph() {
     `<span class="lg"><i style="background:${s.color}"></i>${esc(s.p.name)}</span>`).join('');
   $('graph').innerHTML = `<div id="chart"></div><div class="legend">${legend}<span class="lg muted">● marks where a player's form peaked</span></div>`;
 
-  const key = JSON.stringify([state.players.map(p => p.id), state.rounds]);
+  const key = JSON.stringify([state.players.map(p => p.id), state.rounds, targetScore()]);
   if (key !== anim.key) {
     anim.key = key;
     cancelAnimationFrame(anim.raf);
