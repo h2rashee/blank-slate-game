@@ -165,7 +165,9 @@ const HOT_STREAK = 3; // scoring rounds in a row
 let justSaved = false;
 
 const DEFAULT_SECONDS = 12;
-const timerSeconds = () => state.seconds || DEFAULT_SECONDS;
+// Advanced gets longer by default and remembers its own setting; Starter and Regular share one.
+const secondsKey = () => state.mode === 'advanced' ? 'secondsAdvanced' : 'seconds';
+const timerSeconds = () => state[secondsKey()] || (state.mode === 'advanced' ? 15 : DEFAULT_SECONDS);
 let ticker = 0;
 
 function showTime(left) {
@@ -423,8 +425,8 @@ $('undoRound').onclick = () => {
 $('newGame').onclick = () => {
   if (!confirm('Start a new game? Scores reset.')) return;
   const keep = confirm('Keep the same players?');
-  const { seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds } = state;
-  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds };
+  const { seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds, secondsAdvanced } = state;
+  state = { players: keep ? state.players : [], rounds: [], current: {}, seen, recent, clue, mode, seenRegular, clueRegular, seenAdvanced, clueAdvanced, target, seconds, secondsAdvanced };
   save();
   resetTimer();
 };
@@ -711,7 +713,7 @@ $('nextClue').onclick = nextClue;
 $('restartTimer').onclick = startTimer;
 $('secondsInput').onchange = e => {
   const v = Number(e.target.value);
-  if (Number.isInteger(v) && v >= 1 && v <= 999) state.seconds = v;
+  if (Number.isInteger(v) && v >= 1 && v <= 999) state[secondsKey()] = v;
   save();
   resetTimer();
 };
