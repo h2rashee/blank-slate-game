@@ -690,6 +690,10 @@ function renderGraph() {
 const _render = render;
 render = function () { _render(); renderClue(); renderGraph(); };
 $('replayGraph').onclick = () => { anim.key = ''; renderGraph(); };
+// Another open tab saved: take its state, so this one can't later overwrite it with stale data.
+window.addEventListener('storage', e => {
+  if (e.key === KEY) { state = load(); render(); }
+});
 render();
 resetTimer();
 </script>
